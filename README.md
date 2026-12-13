@@ -160,7 +160,7 @@ Models, queries and tests are identical on both engines. Use MySQL when running 
 3. **Harden auth.** httpOnly-cookie storage + CSRF protection, refresh tokens, email verification, rate limiting on `/api/auth/*`.
 4. **Money as integers.** Amounts are floats; move to integer cents (or DECIMAL) before treating the numbers as authoritative.
 5. **FX rates.** Expenses already store their own currency; add a rates API so mixed-currency trips sum correctly.
-6. **Deploy + code-split.** Backend, worker and MySQL on Render/Railway; frontend on Netlify/Vercel; lazy-load Recharts and the map libraries per tab.
+6. **Deploy.** Backend, worker and MySQL on Render/Railway; frontend on Netlify/Vercel. (Code-splitting is done: Recharts and the map libraries load with the Budget and Map tabs.)
 
 ## Project layout
 
