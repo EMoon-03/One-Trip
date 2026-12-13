@@ -1,5 +1,7 @@
 # One Trip
 
+[![CI](https://github.com/EMoon-03/One-Trip/actions/workflows/ci.yml/badge.svg)](https://github.com/EMoon-03/One-Trip/actions/workflows/ci.yml)
+
 *Plan the days, mind the budget, never miss a departure.*
 
 A travel itinerary + finance planner + reminders app, multi-user. One **Trip** is the hub; itinerary stops, expenses and reminders all hang off it, and every trip belongs to a **User**. The two optional links are the signature of the design: an expense can belong to a specific stop ("dinner owns its $52"), and a reminder can count back from one ("leave 3h before the flight"), following it if the flight moves.
@@ -8,9 +10,7 @@ A travel itinerary + finance planner + reminders app, multi-user. One **Trip** i
 
 The UI shows each trip as a route: a day strip on the home page and trip page, every day on the itinerary (planned or not), with dark mode, undo for deletes, and a bottom tab bar on phones.
 
-Reminders reach you **with the app closed**, by email or browser notification. They're sent by a background worker in the right time zone: the trip's, the stop's, or yours. The design is explained in [`sojourn/docs/reminders.md`](sojourn/docs/reminders.md).
-
-> The code lives in `sojourn/`, the project's original name.
+Reminders reach you **with the app closed**, by email or browser notification. They're sent by a background worker in the right time zone: the trip's, the stop's, or yours. The design is explained in [`docs/reminders.md`](docs/reminders.md).
 
 **Stack:** FastAPI + SQLModel · MySQL (or SQLite for zero-config dev) · JWT auth (bcrypt + PyJWT) · background worker (email via SMTP, Web Push via VAPID) · React 19 + TypeScript · axios + TanStack Query · Recharts · Leaflet/OpenStreetMap **or** Google Maps.
 
@@ -33,7 +33,7 @@ Three terminals. Commands are for fish; in bash/zsh use `source .venv/bin/activa
 **Backend + worker**
 
 ```fish
-cd sojourn/backend
+cd backend
 python -m venv .venv
 source .venv/bin/activate.fish
 pip install -r requirements-dev.txt
@@ -46,20 +46,20 @@ python -m app.worker               # terminal 2: the reminder worker
 **Frontend**
 
 ```fish
-cd sojourn/frontend
+cd frontend
 npm install
 npm run dev                        # terminal 3: http://localhost:5173 (proxies /api → :8000)
 ```
 
-Sign in with **demo@sojourn.app / wanderlust**, or register your own account. The API documents itself at http://localhost:8000/docs.
+Sign in with **demo@onetrip.app / wanderlust**, or register your own account. The API documents itself at http://localhost:8000/docs.
 
-With no `.env`, reminders are "delivered" to the worker's log. To get real email or browser notifications, see [Running it](sojourn/docs/reminders.md#running-it). For one terminal fewer in development, `EMBEDDED_WORKER=true` runs the worker inside the API.
+With no `.env`, reminders are "delivered" to the worker's log. To get real email or browser notifications, see [Running it](docs/reminders.md#running-it). For one terminal fewer in development, `EMBEDDED_WORKER=true` runs the worker inside the API.
 
-> **Upgrading from an earlier version?** The schema changed (time zones, delivery tables, saved places). Delete `backend/sojourn.db` and re-run the seed.
+> **Upgrading from an earlier version?** The code moved from `sojourn/` to the repository root, and the default SQLite file is now `backend/onetrip.db`. Move your `.env` into the new `backend/`, and rename `sojourn.db` to `onetrip.db` to keep local data. If that database predates saved places, the schema changed (time zones, delivery tables, saved places): delete it and re-run the seed.
 
 ## How reminders work
 
-The short version (the long one is in [`docs/reminders.md`](sojourn/docs/reminders.md)):
+The short version (the long one is in [`docs/reminders.md`](docs/reminders.md)):
 
 - **Time zones.** Every trip has an IANA zone (`Asia/Tokyo`), and a stop or reminder can override it: a flight out of JFK runs on New York time. The server stores what you typed (wall clock + zone) and derives the UTC moment from it. Fixing a trip's zone later therefore keeps "8:00 PM" at 8:00 PM there, and the UI shows your own time beside it.
 - **"Before a stop."** "3 hours before the flight" is recomputed whenever the flight's date, time or zone changes.
@@ -87,7 +87,7 @@ Tradeoff worth knowing: the token sits in localStorage, which is simple and surv
 
 ## Maps, places & time zones — the provider pattern
 
-Each piece has a free, keyless default and a Google option. The app talks to one interface; swapping vendors is configuration, not code. Setup, costs and Google's rules are covered in [`docs/google-maps.md`](sojourn/docs/google-maps.md).
+Each piece has a free, keyless default and a Google option. The app talks to one interface; swapping vendors is configuration, not code. Setup, costs and Google's rules are covered in [`docs/google-maps.md`](docs/google-maps.md).
 
 | Concern | Default (no keys) | With Google keys |
 |---|---|---|
@@ -100,9 +100,11 @@ Picking a place fills in coordinates *and* a time zone: a trip's destination set
 ## Tests
 
 ```fish
-cd sojourn/backend
+cd backend
 python -m pytest -q        # 104 tests, in-memory SQLite, ~35s
 ```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs this suite, plus the frontend type-check and build, on every push to `main` and every pull request.
 
 Covered: the register/login/me flow and validation, 401s on every protected route, **cross-user isolation**, CRUD + validation, itinerary ordering, cross-trip link rejection, stop deletion unlinking (not deleting), summary math, and cascade delete. For reminders: time-zone conversion including DST, "before a stop" rescheduling, and the worker's guarantees (exactly-once on the happy path, backoff, lease expiry after a crash, two concurrent workers, stale skips, re-arming). Also email and push error handling, the real Web Push wire format (VAPID signature checked, payload decrypted), and the Google integration against a mocked Google (session tokens, field-mask cost tiers, error messages, the key-pairing rule, the 30-day coordinate refresh). For saved places: tag cleanup, filters, duplicate detection, collections (counts, unique names, delete keeps places), isolation between users, add-to-trip (zones, date range, the 30-day clock), bookmarking a stop, nearby distances, and the 30-day rule for saved places' coordinates and address.
 
@@ -144,55 +146,54 @@ Covered: the register/login/me flow and validation, 401s on every protected rout
 ## Switching to MySQL
 
 ```fish
-cd sojourn/backend
-docker compose up -d        # MySQL 8.4 with a sojourn/sojourn user
-# then in .env: DATABASE_URL=mysql+pymysql://sojourn:sojourn@localhost:3306/sojourn
+cd backend
+docker compose up -d        # MySQL 8.4 with a onetrip/onetrip user
+# then in .env: DATABASE_URL=mysql+pymysql://onetrip:onetrip@localhost:3306/onetrip
 ```
 
 Models, queries and tests are identical on both engines. Use MySQL when running more than one worker.
 
 ## Roadmap (ordered as a learning path)
 
-1. ~~**Background reminder delivery**~~ — done: worker, email + Web Push, time zones. See [`docs/reminders.md`](sojourn/docs/reminders.md).
+1. ~~**Background reminder delivery**~~ — done: worker, email + Web Push, time zones. See [`docs/reminders.md`](docs/reminders.md).
 2. **Alembic migrations.** Replace startup `create_all`; needed before real data lives in MySQL.
 3. **Harden auth.** httpOnly-cookie storage + CSRF protection, refresh tokens, email verification, rate limiting on `/api/auth/*`.
 4. **Money as integers.** Amounts are floats; move to integer cents (or DECIMAL) before treating the numbers as authoritative.
 5. **FX rates.** Expenses already store their own currency; add a rates API so mixed-currency trips sum correctly.
-6. **Deploy + code-split.** Backend, worker and MySQL on Render/Railway; frontend on Netlify/Vercel; lazy-load Recharts and the map libraries per tab.
+6. **Deploy.** Backend, worker and MySQL on Render/Railway; frontend on Netlify/Vercel. (Code-splitting is done: Recharts and the map libraries load with the Budget and Map tabs.)
 
 ## Project layout
 
 ```
-sojourn/
-  backend/
-    app/
-      main.py          FastAPI app, CORS, lifespan (tables, optional embedded worker)
-      database.py      engine from DATABASE_URL (the SQLite/MySQL switch)
-      auth.py          bcrypt hashing, JWT issue/verify, get_current_user
-      models.py        SQLModel tables + API shapes
-      timeutil.py      UTC column type, wall-clock ⇄ UTC conversion
-      scheduling.py    reminder intent → UTC moment; rescheduling when stops/trips change
-      delivery.py      the worker's tick: fan-out, leases, retries
-      worker.py        python -m app.worker
-      notify/          channels (console, email, push), settings, VAPID key generator
-      geo/             Google Places (New) + Time Zone, Nominatim, provider rules, 30-day refresh
-      seed.py          demo user + Tokyo trip + saved places
-      routers/         auth · trips · itinerary · expenses · reminders · notifications · places · saved_places
-    tests/             conftest + test_api · test_reminders · test_places · test_saved_places (104 tests)
-    requirements*.txt  bounded ranges; requirements.lock = the exact tested set
-    .env.example       every setting, with defaults
-  frontend/
-    public/sw.js       service worker: shows push notifications, opens the trip on click
-    src/
-      api/             types · client (axios + interceptors) · hooks
-      auth/            AuthContext
-      pages/           Login · Register · Trips · TripDetail · Saved
-      components/      tabs, forms, DayStrip, Toast (undo), ConfirmDialog, SavedPlaceForm, AddToTripDialog, NearbySaved, …
-      theme.ts         light / dark / system (applied before first paint by index.html)
-      pendingDeletes.ts  the 5-second undo window behind every delete
-      push.ts          subscribe/unsubscribe this browser
-      time.ts          formatting in a zone, zone labels
-  docs/
-    reminders.md       how reminders work, in depth
-    google-maps.md     Google setup, costs, and the terms the code follows
+backend/
+  app/
+    main.py          FastAPI app, CORS, lifespan (tables, optional embedded worker)
+    database.py      engine from DATABASE_URL (the SQLite/MySQL switch)
+    auth.py          bcrypt hashing, JWT issue/verify, get_current_user
+    models.py        SQLModel tables + API shapes
+    timeutil.py      UTC column type, wall-clock ⇄ UTC conversion
+    scheduling.py    reminder intent → UTC moment; rescheduling when stops/trips change
+    delivery.py      the worker's tick: fan-out, leases, retries
+    worker.py        python -m app.worker
+    notify/          channels (console, email, push), settings, VAPID key generator
+    geo/             Google Places (New) + Time Zone, Nominatim, provider rules, 30-day refresh
+    seed.py          demo user + Tokyo trip + saved places
+    routers/         auth · trips · itinerary · expenses · reminders · notifications · places · saved_places
+  tests/             conftest + test_api · test_reminders · test_places · test_saved_places (104 tests)
+  requirements*.txt  bounded ranges; requirements.lock = the exact tested set
+  .env.example       every setting, with defaults
+frontend/
+  public/sw.js       service worker: shows push notifications, opens the trip on click
+  src/
+    api/             types · client (axios + interceptors) · hooks
+    auth/            AuthContext
+    pages/           Login · Register · Trips · TripDetail · Saved
+    components/      tabs, forms, DayStrip, Toast (undo), ConfirmDialog, SavedPlaceForm, AddToTripDialog, NearbySaved, …
+    theme.ts         light / dark / system (applied before first paint by index.html)
+    pendingDeletes.ts  the 5-second undo window behind every delete
+    push.ts          subscribe/unsubscribe this browser
+    time.ts          formatting in a zone, zone labels
+docs/
+  reminders.md       how reminders work, in depth
+  google-maps.md     Google setup, costs, and the terms the code follows
 ```

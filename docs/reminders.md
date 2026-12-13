@@ -16,14 +16,14 @@ This doc explains the design and the reasons behind each choice. It's written to
 
 ## Running it
 
-The schema changed (new columns and two new tables), and the app still creates tables with `create_all` instead of migrations. **Delete `backend/sojourn.db` and re-seed** before running this version.
+The schema changed (new columns and two new tables), and the app still creates tables with `create_all` instead of migrations. **Delete `backend/onetrip.db` and re-seed** before running this version.
 
 ```fish
-cd sojourn/backend
+cd backend
 python -m venv .venv
 source .venv/bin/activate.fish          # bash/zsh: source .venv/bin/activate
 pip install -r requirements-dev.txt
-rm -f sojourn.db; python -m app.seed
+rm -f onetrip.db; python -m app.seed
 ```
 
 Then pick how you want to try it.
@@ -35,7 +35,7 @@ uvicorn app.main:app --reload            # terminal 1: the API
 python -m app.worker                     # terminal 2: the worker
 ```
 
-The seed creates one reminder that's already due. Within ~20 seconds the worker prints `🔔 REMINDER for demo@sojourn.app: Book Shinkansen seats…`.
+The seed creates one reminder that's already due. Within ~20 seconds the worker prints `🔔 REMINDER for demo@onetrip.app: Book Shinkansen seats…`.
 
 Prefer one terminal? Put `EMBEDDED_WORKER=true` in `.env` and the API runs the worker on a background thread.
 

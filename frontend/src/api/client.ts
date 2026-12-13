@@ -9,8 +9,8 @@
 
 import axios, { AxiosError } from 'axios'
 
-export const TOKEN_KEY = 'sojourn.token'
-export const USER_KEY = 'sojourn.user'
+export const TOKEN_KEY = 'onetrip.token'
+export const USER_KEY = 'onetrip.user'
 
 // No default Content-Type: axios picks JSON for objects and form-encoding for
 // URLSearchParams (the OAuth2 login). Forcing JSON here made login 422.

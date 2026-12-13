@@ -1,17 +1,21 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useDeleteTrip, useItinerary, useReminders, useSummary, useTrip } from '../api/hooks'
-import BudgetTab from '../components/BudgetTab'
 import ConfirmDialog from '../components/ConfirmDialog'
 import DayStrip from '../components/DayStrip'
 import ItineraryTab from '../components/ItineraryTab'
 import RemindersTab from '../components/RemindersTab'
 import TripForm from '../components/TripForm'
-import TripMap from '../components/TripMap'
 import { Icon, Skeleton, type IconName } from '../components/ui'
 import { formatInZone, zoneAbbr, zoneCity } from '../time'
 import { usePageTitle } from '../usePageTitle'
 import { dayNumber, formatMoney, formatRange, tripPhase } from '../utils'
+
+// The chart and map libraries are most of the bundle and only two tabs use
+// them, so each loads the first time its tab is opened.
+const BudgetTab = lazy(() => import('../components/BudgetTab'))
+const TripMap = lazy(() => import('../components/TripMap'))
+const tabFallback = <Skeleton width="100%" height={300} radius={8} />
 
 type Tab = 'itinerary' | 'map' | 'budget' | 'reminders'
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
@@ -210,8 +214,16 @@ export default function TripDetailPage() {
       </div>
 
       {tab === 'itinerary' && <ItineraryTab trip={trip} focus={focus} today={phase.kind === 'now' ? phase.today : undefined} />}
-      {tab === 'map' && <TripMap trip={trip} />}
-      {tab === 'budget' && <BudgetTab trip={trip} />}
+      {tab === 'map' && (
+        <Suspense fallback={tabFallback}>
+          <TripMap trip={trip} />
+        </Suspense>
+      )}
+      {tab === 'budget' && (
+        <Suspense fallback={tabFallback}>
+          <BudgetTab trip={trip} />
+        </Suspense>
+      )}
       {tab === 'reminders' && <RemindersTab trip={trip} />}
 
       {/* Phones: the sections move to a bar at the bottom, within thumb reach. */}

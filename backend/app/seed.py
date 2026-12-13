@@ -32,7 +32,7 @@ from .geo.refresh import stamp_coords
 from .scheduling import schedule
 from .timeutil import utc_to_wall, utcnow
 
-DEMO_EMAIL = "demo@sojourn.app"
+DEMO_EMAIL = "demo@onetrip.app"
 DEMO_PASSWORD = "wanderlust"
 DEMO_TRIP = "Tokyo, Off the Clock"
 

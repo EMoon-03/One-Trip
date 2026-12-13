@@ -1,4 +1,4 @@
-"""Sojourn API — plan the days, mind the budget, never miss a departure."""
+"""One Trip API — plan the days, mind the budget, never miss a departure."""
 
 import logging
 import threading
@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Sojourn API",
+    title="One Trip API",
     version="0.1.0",
     description="Travel itinerary + finance planner + reminders.",
     lifespan=lifespan,
