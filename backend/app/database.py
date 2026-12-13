@@ -1,8 +1,8 @@
 """Database engine + session plumbing.
 
 The whole SQLite-vs-MySQL decision lives in ONE place: DATABASE_URL.
-  sqlite:///./sojourn.db                                  -> zero-config dev
-  mysql+pymysql://sojourn:sojourn@localhost:3306/sojourn  -> docker compose up -d
+  sqlite:///./onetrip.db                                  -> zero-config dev
+  mysql+pymysql://onetrip:onetrip@localhost:3306/onetrip  -> docker compose up -d
 
 Models, queries, and routers are identical either way — that swappability
 is what the ORM buys us.
@@ -15,7 +15,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./sojourn.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./onetrip.db")
 
 # SQLite needs this flag because FastAPI may touch the connection from
 # different threads; other engines ignore connect_args entirely.
