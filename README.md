@@ -1,5 +1,7 @@
 # One Trip
 
+[![CI](https://github.com/EMoon-03/One-Trip/actions/workflows/ci.yml/badge.svg)](https://github.com/EMoon-03/One-Trip/actions/workflows/ci.yml)
+
 *Plan the days, mind the budget, never miss a departure.*
 
 A travel itinerary + finance planner + reminders app, multi-user. One **Trip** is the hub; itinerary stops, expenses and reminders all hang off it, and every trip belongs to a **User**. The two optional links are the signature of the design: an expense can belong to a specific stop ("dinner owns its $52"), and a reminder can count back from one ("leave 3h before the flight"), following it if the flight moves.
@@ -101,6 +103,8 @@ Picking a place fills in coordinates *and* a time zone: a trip's destination set
 cd backend
 python -m pytest -q        # 104 tests, in-memory SQLite, ~35s
 ```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs this suite, plus the frontend type-check and build, on every push to `main` and every pull request.
 
 Covered: the register/login/me flow and validation, 401s on every protected route, **cross-user isolation**, CRUD + validation, itinerary ordering, cross-trip link rejection, stop deletion unlinking (not deleting), summary math, and cascade delete. For reminders: time-zone conversion including DST, "before a stop" rescheduling, and the worker's guarantees (exactly-once on the happy path, backoff, lease expiry after a crash, two concurrent workers, stale skips, re-arming). Also email and push error handling, the real Web Push wire format (VAPID signature checked, payload decrypted), and the Google integration against a mocked Google (session tokens, field-mask cost tiers, error messages, the key-pairing rule, the 30-day coordinate refresh). For saved places: tag cleanup, filters, duplicate detection, collections (counts, unique names, delete keeps places), isolation between users, add-to-trip (zones, date range, the 30-day clock), bookmarking a stop, nearby distances, and the 30-day rule for saved places' coordinates and address.
 
