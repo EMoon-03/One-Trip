@@ -12,13 +12,13 @@ The UI shows each trip as a route: a day strip on the home page and trip page, e
 
 Reminders reach you **with the app closed**, by email or browser notification. They're sent by a background worker in the right time zone: the trip's, the stop's, or yours. The design is explained in [`docs/reminders.md`](docs/reminders.md).
 
-**Stack:** FastAPI + SQLModel · MySQL (or SQLite for zero-config dev) · JWT auth (bcrypt + PyJWT) · background worker (email via SMTP, Web Push via VAPID) · React 19 + TypeScript · axios + TanStack Query · Recharts · Leaflet/OpenStreetMap **or** Google Maps.
+**Stack:** FastAPI + SQLModel · MySQL (or SQLite for zero-config dev) · JWT auth (bcrypt + PyJWT) · background worker (email via SMTP, Web Push via VAPID) · React 19 + TypeScript · TanStack Query + a small fetch client · hand-drawn SVG charts · Leaflet/OpenStreetMap **or** Google Maps.
 
 ```
 frontend (Vite :5173)               backend (uvicorn :8000)                worker (python -m app.worker)
 ┌──────────────────────────┐ /api/* ┌───────────────────────────────┐      ┌────────────────────────────┐
 │ React + TS               │──────▶ │ FastAPI                       │      │ every 20s:                 │
-│  axios + interceptors    │ (proxy)│  auth · trips · itinerary     │      │  fan out due reminders     │
+│  fetch client + auth     │ (proxy)│  auth · trips · itinerary     │      │  fan out due reminders     │
 │  TanStack Query cache    │        │  expenses · reminders         │      │  deliver · retry · record  │
 │  maps: Leaflet / Google  │        │  notifications · places       │      │  channels: console, email, │
 │  service worker (push) ◀─┼────┐   │ SQLModel ─▶ MySQL / SQLite ◀──┼──────┼─ web push                  │
@@ -79,7 +79,7 @@ The short version (the long one is in [`docs/reminders.md`](docs/reminders.md)):
 
 Registration and login both return a signed JWT (7-day expiry) plus the user object. The token carries only the user id. It's signed, not encrypted; nobody can forge one without `SECRET_KEY` (set a real one: `openssl rand -hex 32`).
 
-On the frontend, **axios interceptors** keep auth out of the components. A request interceptor attaches `Authorization: Bearer <token>` from localStorage. A response interceptor normalizes FastAPI's error shapes, and on a 401 from any protected route it clears the session and returns to `/login`. Signing out also unsubscribes that browser from push notifications.
+On the frontend, a **small fetch client** (`api/client.ts`) keeps auth out of the components. Every request gets `Authorization: Bearer <token>` from localStorage. FastAPI's two error shapes become one readable message, and a 401 from any protected route clears the session and returns to `/login`. Signing out also unsubscribes that browser from push notifications.
 
 Authorization lives next to the data. Every router funnels through `get_owned_trip`, which answers **404 (not 403)** when a trip exists but belongs to someone else, so the API never reveals which ids exist. Child resources authorize by walking up to their trip.
 
@@ -93,7 +93,7 @@ Each piece has a free, keyless default and a Google option. The app talks to one
 |---|---|---|
 | **Map** (browser) | Leaflet + OpenStreetMap | Google Maps JS (`GOOGLE_MAPS_BROWSER_KEY`) |
 | **Place search** (server) | Nominatim | Places API (New): Autocomplete with session tokens + Place Details, used only when **both** keys are set, as Google's terms require |
-| **Time zone of a place** (server) | offline lookup (`timezonefinder`) | Time Zone API (`GOOGLE_MAPS_API_KEY`), falling back to offline |
+| **Time zone of a place** (server) | offline lookup (`tzfpy`) | Time Zone API (`GOOGLE_MAPS_API_KEY`), falling back to offline |
 
 Picking a place fills in coordinates *and* a time zone: a trip's destination sets the trip's zone, and a stop at JFK on a Tokyo trip gets New York time. Google coordinates are refreshed by the worker before Google's 30-day storage limit runs out, or deleted if they can't be refreshed.
 
@@ -160,7 +160,7 @@ Models, queries and tests are identical on both engines. Use MySQL when running 
 3. **Harden auth.** httpOnly-cookie storage + CSRF protection, refresh tokens, email verification, rate limiting on `/api/auth/*`.
 4. **Money as integers.** Amounts are floats; move to integer cents (or DECIMAL) before treating the numbers as authoritative.
 5. **FX rates.** Expenses already store their own currency; add a rates API so mixed-currency trips sum correctly.
-6. **Deploy.** Backend, worker and MySQL on Render/Railway; frontend on Netlify/Vercel. (Code-splitting is done: Recharts and the map libraries load with the Budget and Map tabs.)
+6. **Deploy.** Backend, worker and MySQL on Render/Railway; frontend on Netlify/Vercel. (Bundles are already trimmed: 108 kB gzipped on first load; the Budget tab adds 3 kB, the map only the one provider it uses.)
 
 ## Project layout
 
@@ -185,7 +185,7 @@ backend/
 frontend/
   public/sw.js       service worker: shows push notifications, opens the trip on click
   src/
-    api/             types · client (axios + interceptors) · hooks
+    api/             types · client (fetch + auth handling) · hooks
     auth/            AuthContext
     pages/           Login · Register · Trips · TripDetail · Saved
     components/      tabs, forms, DayStrip, Toast (undo), ConfirmDialog, SavedPlaceForm, AddToTripDialog, NearbySaved, …
