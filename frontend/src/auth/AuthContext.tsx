@@ -1,6 +1,6 @@
 // Session state for the whole app. Components read { user, token } and call
 // login/register/logout; token storage and header-attachment live in the
-// axios interceptors (src/api/client.ts), so nothing else thinks about JWTs.
+// fetch wrapper (src/api/client.ts), so nothing else thinks about JWTs.
 //
 // Storage note: the token lives in localStorage — simple, survives refresh,
 // but readable by any JS on the page (XSS risk). The hardened alternative is
