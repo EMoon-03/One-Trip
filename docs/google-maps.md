@@ -1,5 +1,7 @@
 # Google Maps in One Trip
 
+> **Discord edition:** the bot doesn't use Google. Google's terms only allow Places data on a Google map, and Discord can't show one, so the bot always searches OpenStreetMap and looks up time zones offline. This doc applies to the web edition on `main`.
+
 One Trip runs with no keys at all: OpenStreetMap draws the map, Nominatim finds places, and an offline lookup works out time zones. Adding Google gets you Google's place search and map, and Google's Time Zone API. This doc covers setup, what each piece does, what it costs, and the Google rules the code follows.
 
 ## Setup (about 10 minutes)

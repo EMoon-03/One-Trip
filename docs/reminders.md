@@ -2,6 +2,8 @@
 
 One Trip's reminders used to exist only while the app was open: the browser asked `/api/reminders/due` once a minute and lit up the bell. They now reach you **with the app closed**, by email or a browser notification. The times are right wherever you are, and wherever the trip is.
 
+> **Discord edition:** on this branch, due reminders arrive as **DMs from the bot** (the `discord` channel in `app/notify/channels.py`), with the due time shown in each reader's own zone and a **Mark done** button. Time zones and the worker (Parts 1 and 2) work exactly as described below. The email and Web Push sections describe the web edition on `main`.
+
 This doc explains the design and the reasons behind each choice. It's written to be read once to understand the code and again before an interview.
 
 - [Running it](#running-it)
