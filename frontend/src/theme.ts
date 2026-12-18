@@ -61,24 +61,3 @@ export function useThemePref(): [ThemePref, (p: ThemePref) => void] {
   }, [])
   return [pref, setThemePref]
 }
-
-/** CSS token values for code that can't use CSS (chart libraries). */
-export function useThemeColors() {
-  const theme = useResolvedTheme()
-  const [colors, setColors] = useState(() => readColors())
-  useEffect(() => setColors(readColors()), [theme])
-  return colors
-}
-
-function readColors() {
-  const css = getComputedStyle(document.documentElement)
-  const v = (name: string) => css.getPropertyValue(name).trim()
-  return {
-    ink: v('--ink'),
-    muted: v('--muted'),
-    faint: v('--faint'),
-    line: v('--line'),
-    lineStrong: v('--line-strong'),
-    raised: v('--raised'),
-  }
-}
