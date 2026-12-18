@@ -47,7 +47,8 @@ def login(
 ):
     user = session.exec(select(User).where(User.email == form.username)).first()
     # One error for both cases — don't reveal whether the email exists.
-    if not user or not verify_password(form.password, user.hashed_password):
+    # Discord-created users have no password, so they can never log in here.
+    if not user or not user.hashed_password or not verify_password(form.password, user.hashed_password):
         raise HTTPException(
             status_code=401,
             detail="Incorrect email or password",

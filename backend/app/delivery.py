@@ -94,6 +94,8 @@ def build_message(reminder: Reminder, trip: Trip, stop: ItineraryItem | None, se
         body=" · ".join(parts),
         url=f"{settings.app_url}/trips/{trip.id}",
         tag=f"reminder-{reminder.id}",
+        reminder_id=reminder.id,
+        at=reminder.remind_at,
     )
 
 

@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 class EmailConfig(SQLModel):
     available: bool   # SMTP configured on the server
     enabled: bool     # the user's preference
-    address: str
+    address: str | None
 
 
 class PushConfig(SQLModel):
@@ -127,7 +127,7 @@ def send_test(user: User = Depends(get_current_user), session: Session = Depends
             continue  # e.g. no browser has push switched on: nothing to test, not a failure
         try:
             channel.send(message, user, session)
-            detail = {"email": f"Sent to {user.email}", "push": "Sent to your devices", "console": "Printed in the server log"}
+            detail = {"email": f"Sent to {user.email}", "push": "Sent to your devices", "console": "Printed in the server log", "discord": "Sent as a Discord DM"}
             results.append(TestResult(channel=channel.name, ok=True, detail=detail.get(channel.name, "Sent")))
         except NothingToDo as exc:
             results.append(TestResult(channel=channel.name, ok=False, detail=str(exc)))

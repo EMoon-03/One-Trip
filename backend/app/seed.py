@@ -1,8 +1,10 @@
-"""Seed a demo user + trip so the UI has something to show on first run.
+"""Seed a demo trip so the bot has something to show on first run.
 
-    python -m app.seed
+    python -m app.seed --discord-id 123456789012345678   # onto YOUR Discord account
+    python -m app.seed                                    # onto a demo login (HTTP API)
 
-Prints the demo login. Dates are relative to *today* so the trip is always
+Find your Discord id: Settings → Advanced → Developer Mode, then right-click
+your name → Copy User ID. (Or run any command first; the bot creates you.) Dates are relative to *today* so the trip is always
 upcoming and one reminder is always already due (to demo the bell and the
 worker). Stops carry real coordinates so the Map tab has pins with zero
 configuration. The trip runs on Tokyo time, the outbound flight on New York
@@ -15,6 +17,7 @@ from datetime import date, datetime, time, timedelta
 from sqlmodel import Session, select
 
 from .auth import hash_password
+from .bot.identity import get_or_create_user
 from .database import engine, init_db
 from .models import (
     Collection,
@@ -37,10 +40,15 @@ DEMO_PASSWORD = "wanderlust"
 DEMO_TRIP = "Tokyo, Off the Clock"
 
 
-def seed() -> None:
+def seed(discord_id: str | None = None) -> None:
     init_db()
     with Session(engine) as session:
-        user = session.exec(select(User).where(User.email == DEMO_EMAIL)).first()
+        if discord_id:
+            user = get_or_create_user(session, discord_id, "Traveller")
+            login = f"Discord user {discord_id}: try /trip show"
+        else:
+            user = session.exec(select(User).where(User.email == DEMO_EMAIL)).first()
+            login = f"Login: {DEMO_EMAIL} / {DEMO_PASSWORD}"
         if not user:
             user = User(
                 email=DEMO_EMAIL,
@@ -56,7 +64,7 @@ def seed() -> None:
         ).first()
         if existing:
             print(f'Demo trip "{DEMO_TRIP}" already exists — nothing to do.')
-            print(f"Login: {DEMO_EMAIL} / {DEMO_PASSWORD}")
+            print(login)
             return
 
         start = date.today() + timedelta(days=21)
@@ -169,7 +177,7 @@ def seed() -> None:
         print(f'Seeded "{DEMO_TRIP}" (trip #{trip.id}): '
               f"{len(items)} stops, {len(expenses)} expenses, {len(reminders)} reminders, "
               "plus a past trip and saved places.")
-        print(f"Login: {DEMO_EMAIL} / {DEMO_PASSWORD}")
+        print(login)
 
 
 def _seed_past_trip(session: Session, user: User) -> dict[str, ItineraryItem]:
@@ -260,4 +268,8 @@ def _seed_saved_places(session: Session, user: User, past_stops: dict[str, Itine
 
 
 if __name__ == "__main__":
-    seed()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Seed One Trip's demo trip")
+    parser.add_argument("--discord-id", help="your Discord user id: the demo trip goes on your account")
+    seed(parser.parse_args().discord_id)

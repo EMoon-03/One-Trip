@@ -1,6 +1,6 @@
 """Data model: everything hangs off a Trip, and every Trip has an owner.
 
-    User 1 ── * Trip
+    User 1 ── * Trip                                        a User is a Discord account (app/bot)
     User 1 ── * PushSubscription                            one per browser/device
     Trip 1 ── * ItineraryItem
     Trip 1 ── * Expense    (optionally -> ItineraryItem)   "dinner owns its $52"
@@ -87,13 +87,19 @@ class DeliveryStatus(str, Enum):
 
 
 class UserBase(SQLModel):
-    email: EmailStr = Field(unique=True, index=True)
     display_name: str
 
 
 class User(UserBase, table=True):
+    """A person. One Trip users arrive from Discord: the bot creates the row
+    the first time someone runs a command (app/bot/identity.py), so email and
+    password are optional. The HTTP API's register/login still fills them."""
+
     id: int | None = Field(default=None, primary_key=True)
-    hashed_password: str  # never the raw password — see app/auth.py
+    email: str | None = Field(default=None, unique=True, index=True, max_length=255)
+    hashed_password: str | None = None  # never the raw password — see app/auth.py
+    # Discord snowflakes are 64-bit; stored as text so no driver ever rounds them.
+    discord_id: str | None = Field(default=None, unique=True, index=True, max_length=32)
     email_notifications: bool = True  # send due reminders by email (if the server has SMTP)
 
     push_subscriptions: list["PushSubscription"] = Relationship(
@@ -103,12 +109,14 @@ class User(UserBase, table=True):
 
 
 class UserCreate(UserBase):
+    email: EmailStr
     # bcrypt ignores bytes past 72, so cap the length instead of pretending.
     password: str = Field(min_length=8, max_length=72)
 
 
 class UserRead(UserBase):
     id: int
+    email: str | None
     email_notifications: bool
 
 
