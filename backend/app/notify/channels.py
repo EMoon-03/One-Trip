@@ -1,4 +1,4 @@
-"""The three delivery channels behind one interface.
+"""The delivery channels behind one interface: console, email, Web Push, Discord.
 
 A channel's send() either returns normally (delivered) or raises:
     TransientError  -> try again later (network blip, SMTP 4xx, push 5xx/429)
@@ -13,9 +13,11 @@ import logging
 import smtplib
 import ssl
 from dataclasses import dataclass
+from datetime import datetime
 from email.message import EmailMessage
-from typing import Protocol
+from typing import Callable, Protocol
 
+import httpx
 from sqlmodel import Session, select
 
 from ..models import PushSubscription, User
@@ -48,6 +50,8 @@ class Message:
     body: str         # "Tokyo, Off the Clock · Mon, Nov 9, 7:30 AM (New York time)"
     url: str          # deep link back into the trip
     tag: str          # stable per reminder; lets devices replace instead of stack
+    reminder_id: int | None = None   # for the Discord "Mark done" button
+    at: datetime | None = None       # the UTC moment it was due (Discord renders it per viewer)
 
 
 class Channel(Protocol):
@@ -78,7 +82,8 @@ class ConsoleChannel:
         return True
 
     def send(self, message: Message, user: User, session: Session) -> None:
-        log.warning("🔔 REMINDER for %s: %s — %s (%s)", user.email, message.title, message.body, message.url)
+        who = user.email or f"discord:{user.discord_id}"
+        log.warning("🔔 REMINDER for %s: %s — %s (%s)", who, message.title, message.body, message.url)
 
 
 # ------------------------------------------------------------------ email --
@@ -94,7 +99,7 @@ class EmailChannel:
         return self.s.email_ready
 
     def wants(self, user: User, session: Session) -> bool:
-        return user.email_notifications
+        return bool(user.email) and user.email_notifications  # Discord users have no address
 
     def build(self, message: Message, user: User) -> EmailMessage:
         mail = EmailMessage()
@@ -247,5 +252,110 @@ def _pywebpush_sender(info: dict, payload: str, *, private_key, subject, headers
         raise OSError(str(exc))
 
 
+# ---------------------------------------------------------------- discord --
+
+DISCORD_API = "https://discord.com/api/v10"
+DONE_BUTTON_PREFIX = "onetrip:reminder-done:"  # the bot handles these clicks (app/bot/client.py)
+
+# sender(method, path, json) -> (status, parsed JSON body or None). Injectable for tests.
+DiscordSender = Callable[[str, str, dict], tuple[int, dict | None]]
+
+
+def discord_payload(message: Message) -> dict:
+    """The DM: an embed, the due time in the reader's own zone, a Mark done button."""
+    lines = [message.body]
+    if message.at is not None:
+        ts = int(message.at.timestamp())
+        # <t:…> is Discord's timestamp markup: every reader sees it in their own zone.
+        lines.append(f"Your time: <t:{ts}:f> (<t:{ts}:R>)")
+    payload: dict = {
+        "embeds": [{"title": f"🔔 {message.title}"[:256], "description": "\n".join(lines)[:4000], "color": 0x16233A}],
+        "allowed_mentions": {"parse": []},
+    }
+    if message.reminder_id is not None:
+        payload["components"] = [
+            {
+                "type": 1,  # action row
+                "components": [
+                    {"type": 2, "style": 3, "label": "Mark done", "custom_id": f"{DONE_BUTTON_PREFIX}{message.reminder_id}"}
+                ],
+            }
+        ]
+        if message.at is not None:
+            # Discord drops a second message with the same nonce for a few
+            # minutes: a retry after "sent, but we crashed before recording it"
+            # doesn't show up twice. (Same idea as Web Push's Topic header.)
+            payload["nonce"] = f"r{message.reminder_id}-{int(message.at.timestamp())}"[:25]
+            payload["enforce_nonce"] = True
+    return payload
+
+
+class DiscordChannel:
+    """A DM from the One Trip bot, sent over Discord's REST API with the bot
+    token. The worker doesn't need the bot's gateway connection for this; the
+    bot process (app/bot) only has to be running to handle the button."""
+
+    name = "discord"
+
+    def __init__(self, settings: NotifySettings, sender: DiscordSender | None = None):
+        self.s = settings
+        self._sender = sender
+
+    def available(self) -> bool:
+        return self.s.discord_ready
+
+    def wants(self, user: User, session: Session) -> bool:
+        return bool(user.discord_id)
+
+    def send(self, message: Message, user: User, session: Session) -> None:
+        if not user.discord_id:
+            raise NothingToDo("No Discord account on this user")
+        status, body = self._call("POST", "/users/@me/channels", {"recipient_id": user.discord_id})
+        self._check(status, body, "open a DM")
+        channel_id = (body or {}).get("id")
+        if not channel_id:
+            raise TransientError("Discord didn't return a DM channel")
+        status, body = self._call("POST", f"/channels/{channel_id}/messages", discord_payload(message))
+        self._check(status, body, "send the DM")
+
+    def _call(self, method: str, path: str, payload: dict) -> tuple[int, dict | None]:
+        sender = self._sender or self._http
+        try:
+            return sender(method, path, payload)
+        except (httpx.HTTPError, OSError) as exc:
+            raise TransientError(f"Discord unreachable: {exc}")
+
+    def _http(self, method: str, path: str, payload: dict) -> tuple[int, dict | None]:
+        headers = {
+            "Authorization": f"Bot {self.s.discord_bot_token}",
+            # Discord asks bots to identify themselves in exactly this shape.
+            "User-Agent": "DiscordBot (https://github.com/EMoon-03/One-Trip, 0.4)",
+        }
+        with httpx.Client(base_url=DISCORD_API, timeout=15, headers=headers) as client:
+            resp = client.request(method, path, json=payload)
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        return resp.status_code, body if isinstance(body, dict) else None
+
+    @staticmethod
+    def _check(status: int, body: dict | None, doing: str) -> None:
+        if 200 <= status < 300:
+            return
+        detail = (body or {}).get("message", "")
+        if status == 429 or status >= 500:
+            raise TransientError(f"Discord {status} while trying to {doing}: {detail}".strip())
+        if status == 401:
+            # A bad token is an operator problem that can be fixed: keep retrying.
+            raise TransientError("Discord rejected the bot token (401)")
+        if status in (403, 404) or (body or {}).get("code") == 50007:
+            raise PermanentError(
+                "Discord won't let the bot DM this user. They need to share a server with the bot "
+                "and allow DMs from server members."
+            )
+        raise PermanentError(f"Discord {status} while trying to {doing}: {detail}".strip())
+
+
 def all_channels(settings: NotifySettings) -> list[Channel]:
-    return [ConsoleChannel(settings), EmailChannel(settings), PushChannel(settings)]
+    return [ConsoleChannel(settings), EmailChannel(settings), PushChannel(settings), DiscordChannel(settings)]

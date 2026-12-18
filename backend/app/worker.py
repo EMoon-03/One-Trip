@@ -69,7 +69,12 @@ def run_forever(stop: threading.Event, interval: int | None = None) -> None:
     interval = interval or settings.poll_seconds
     channels = [
         name
-        for name, on in (("console", settings.console), ("email", settings.email_ready), ("push", settings.push_ready))
+        for name, on in (
+            ("console", settings.console),
+            ("email", settings.email_ready),
+            ("push", settings.push_ready),
+            ("discord", settings.discord_ready),
+        )
         if on
     ]
     log.info("reminder worker started: every %ss, channels: %s", interval, ", ".join(channels) or "none (in-app only)")

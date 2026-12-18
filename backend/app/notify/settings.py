@@ -39,6 +39,8 @@ class NotifySettings:
     vapid_public_key: str | None
     vapid_private_key: str | None
     vapid_subject: str
+    # discord (DMs from the bot)
+    discord_bot_token: str | None
     # console
     console: bool
     # worker
@@ -56,14 +58,19 @@ class NotifySettings:
     def push_ready(self) -> bool:
         return bool(self.vapid_public_key and self.vapid_private_key)
 
+    @property
+    def discord_ready(self) -> bool:
+        return bool(self.discord_bot_token)
+
 
 def get_settings() -> NotifySettings:
     smtp_host = os.getenv("SMTP_HOST") or None
     vapid_pub = os.getenv("VAPID_PUBLIC_KEY") or None
     vapid_priv = os.getenv("VAPID_PRIVATE_KEY") or None
+    discord_token = os.getenv("DISCORD_BOT_TOKEN") or None
     # Console defaults ON only when nothing real is configured, so a fresh
     # checkout still "delivers" somewhere visible.
-    console_default = not smtp_host and not (vapid_pub and vapid_priv)
+    console_default = not smtp_host and not (vapid_pub and vapid_priv) and not discord_token
     return NotifySettings(
         app_url=os.getenv("APP_URL", "http://localhost:5173").rstrip("/"),
         smtp_host=smtp_host,
@@ -76,6 +83,7 @@ def get_settings() -> NotifySettings:
         vapid_public_key=vapid_pub,
         vapid_private_key=vapid_priv,
         vapid_subject=os.getenv("VAPID_SUBJECT", "mailto:admin@localhost"),
+        discord_bot_token=discord_token,
         console=_bool("NOTIFY_CONSOLE", console_default),
         poll_seconds=_int("WORKER_POLL_SECONDS", 20),
         stale_after_hours=_int("REMINDER_STALE_HOURS", 12),
