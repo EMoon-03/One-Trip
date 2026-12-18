@@ -32,6 +32,17 @@ class UTCDateTime(types.TypeDecorator):
     impl = types.DateTime
     cache_ok = True
 
+    def load_dialect_impl(self, dialect):
+        # MySQL's plain DATETIME has whole seconds and ROUNDS fractions (MariaDB
+        # truncates): a delivery due "now" at 06:17:49.57 was stored as
+        # 06:17:50 and looked like the future to the same tick. DATETIME(6)
+        # keeps microseconds, so stored moments compare exactly as written.
+        if dialect.name == "mysql":
+            from sqlalchemy.dialects.mysql import DATETIME
+
+            return dialect.type_descriptor(DATETIME(fsp=6))
+        return dialect.type_descriptor(types.DateTime())
+
     def process_bind_param(self, value: datetime | None, dialect) -> datetime | None:
         if value is None:
             return None
