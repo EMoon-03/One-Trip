@@ -265,6 +265,7 @@ def delete_place(saved_id: int, user: User = Depends(get_current_user), session:
         session.add(stop)
     for link in session.exec(select(CollectionPlace).where(CollectionPlace.place_id == place.id)):
         session.delete(link)
+    session.flush()  # links must go before the place, or MySQL's foreign key refuses
     session.delete(place)
     session.commit()
 
@@ -480,5 +481,6 @@ def delete_collection(
     coll = get_owned_collection(collection_id, user, session)
     for link in session.exec(select(CollectionPlace).where(CollectionPlace.collection_id == coll.id)):
         session.delete(link)
+    session.flush()  # links must go before the collection, or MySQL's foreign key refuses
     session.delete(coll)
     session.commit()
