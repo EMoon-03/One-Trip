@@ -1,13 +1,12 @@
 """Coordinates -> IANA time zone, used to fill in trip and stop zones.
 
 Google's Time Zone API when the server key is set (and the API is enabled
-for it); otherwise an offline lookup (timezonefinder: boundary data shipped
-with the package, no network, no key). Either way the answer is a zone
+for it); otherwise an offline lookup (tzfpy: boundary data compiled into a
+small Rust extension, no network, no key, no numpy). Either way the answer is a zone
 name like 'America/New_York' that the rest of the app already understands.
 """
 
 import logging
-from functools import lru_cache
 
 from ..timeutil import is_valid_zone
 from . import GeoError, google
@@ -16,15 +15,15 @@ from .providers import server_key
 log = logging.getLogger("onetrip.geo")
 
 
-@lru_cache(maxsize=1)
-def _finder():
-    from timezonefinder import TimezoneFinder  # loads ~1 MB of boundary data once
-
-    return TimezoneFinder()
-
-
 def offline_zone(lat: float, lng: float) -> str | None:
-    return _finder().timezone_at(lat=lat, lng=lng)
+    # Imported on first use: the boundary data loads once, in ~0.1 s.
+    # tzfpy replaced timezonefinder, which needed numpy and h3 (~95 MB
+    # installed); tzfpy is ~3 MB and about 10x faster per lookup. On 6,900
+    # random land points the two agree everywhere except Xinjiang, where
+    # tzfpy gives official Beijing time (Asia/Shanghai) instead of Asia/Urumqi.
+    from tzfpy import get_tz
+
+    return get_tz(lng, lat) or None  # note the order: longitude first
 
 
 def zone_for(lat: float, lng: float) -> tuple[str, str]:

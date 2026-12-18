@@ -1,5 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
-import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import {
   useCreateExpense,
   useDeleteExpense,
@@ -9,7 +8,6 @@ import {
   useUpdateExpense,
 } from '../api/hooks'
 import type { Expense, ExpenseCategory, ExpenseCreate, Trip, TripSummary } from '../api/types'
-import { useThemeColors } from '../theme'
 import { categoryColor, formatDate, formatMoney, label, todayISO } from '../utils'
 import { pendingKey, usePendingDeletes } from '../pendingDeletes'
 import { useToast } from './Toast'
@@ -177,65 +175,136 @@ function CategoryBars({ summary, currency }: { summary: TripSummary; currency: s
   )
 }
 
+/** Width of an element, kept current as it resizes. */
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+/** Cumulative spending as a stepped area, with the budget as a dashed line.
+ * Plain SVG: Recharts drew this one chart for ~100 kB gzipped; the whole tab
+ * is now ~3 kB. Colours are CSS variables, so light and dark just work. */
 function SpendChart({ summary, currency }: { summary: TripSummary; currency: string }) {
-  // Chart libraries can't read CSS variables, so read the theme's values.
-  const c = useThemeColors()
-  const AXIS = { fontSize: 12, fill: c.faint, fontFamily: 'inherit' }
+  const [boxRef, boxWidth] = useWidth<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+  const data = summary.daily_spend
+  const n = data.length
+
   // Round the axis up to a friendly step (…, 500, 1000, 2000, 2500, 5000, …)
   // and always leave room for the budget line.
-  const last = summary.daily_spend.at(-1)?.cumulative ?? 0
+  const last = data.at(-1)?.cumulative ?? 0
   const top = Math.max(summary.total_budget, last, 1) * 1.05
   const magnitude = 10 ** Math.floor(Math.log10(top / 4))
   const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s * 4 >= top) ?? magnitude * 10
   const ticks = [0, step, step * 2, step * 3, step * 4]
+
+  const H = 240
+  const pad = { left: 60, right: 8, top: 8, bottom: 26 }
+  const plotW = Math.max(boxWidth - pad.left - pad.right, 1)
+  const plotH = H - pad.top - pad.bottom
+  const x = (i: number) => pad.left + (n <= 1 ? plotW / 2 : (i / (n - 1)) * plotW)
+  const y = (v: number) => pad.top + plotH - (v / (step * 4)) * plotH
+
+  // Step-after: the total holds until the next day with spending.
+  let line = ''
+  if (n === 1) line = `M${pad.left},${y(data[0].cumulative)}H${pad.left + plotW}`
+  else if (n > 1) {
+    line = `M${x(0)},${y(data[0].cumulative)}`
+    for (let i = 1; i < n; i++) line += `H${x(i)}V${y(data[i].cumulative)}`
+  }
+  const area = n ? `${line}V${y(0)}H${n === 1 ? pad.left : x(0)}Z` : ''
+
+  // Date labels at least ~76 px apart; always the first and last.
+  const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(plotW / 76))))
+  const labelled = data.map((_, i) => i).filter((i) => i % every === 0 || i === n - 1)
+  if (labelled.length > 1 && x(n - 1) - x(labelled.at(-2)!) < 76) labelled.splice(-2, 1)
+  const shortDate = (iso: string) => formatDate(iso).replace(/^[^,]*,\s*/, '')
+
+  const pick = (clientX: number, svg: SVGSVGElement) => {
+    const left = svg.getBoundingClientRect().left
+    const i = n <= 1 ? 0 : Math.round(((clientX - left - pad.left) / plotW) * (n - 1))
+    setHover(Math.min(n - 1, Math.max(0, i)))
+  }
+  const point = hover === null ? null : data[hover]
+  const budgetLabel = summary.total_budget > 0 ? ` of a ${formatMoney(summary.total_budget, currency)} budget` : ''
+
   return (
     <div className="chart-box">
       <h2 className="section-title">Spending over time</h2>
-      <ResponsiveContainer width="100%" height={240}>
-        <AreaChart data={summary.daily_spend} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke={c.line} />
-          <XAxis
-            dataKey="date"
-            tick={AXIS}
-            tickLine={false}
-            axisLine={{ stroke: c.line }}
-            tickFormatter={(d: any) => formatDate(String(d))}
-            minTickGap={24}
-          />
-          <YAxis
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            width={52}
-            domain={[0, step * 4]}
-            ticks={ticks}
-            tickFormatter={(v: any) => formatMoney(Number(v), currency)}
-          />
-          <Tooltip
-            formatter={(value: any) => formatMoney(Number(value), currency)}
-            labelFormatter={(d: any) => formatDate(String(d))}
-            contentStyle={{ borderRadius: 6, borderColor: c.line, background: c.raised, color: c.ink, fontSize: 13 }}
-            labelStyle={{ color: c.muted }}
-          />
-          {summary.total_budget > 0 && (
-            <ReferenceLine
-              y={summary.total_budget}
-              stroke={c.lineStrong}
-              strokeDasharray="4 4"
-              label={{ value: 'Budget', position: 'insideTopRight', fontSize: 12, fill: c.muted }}
-            />
-          )}
-          <Area
-            type="stepAfter"
-            dataKey="cumulative"
-            name="Spent so far"
-            stroke={c.ink}
-            strokeWidth={2}
-            fill={c.ink}
-            fillOpacity={0.06}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+      <div className="spend-chart" ref={boxRef}>
+        {boxWidth > 0 && (
+          <svg
+            width={boxWidth}
+            height={H}
+            role="img"
+            aria-label={`Spent so far: ${formatMoney(last, currency)}${budgetLabel}`}
+            tabIndex={0}
+            onMouseMove={(e) => pick(e.clientX, e.currentTarget)}
+            onMouseLeave={() => setHover(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') setHover((h) => Math.min(n - 1, (h ?? -1) + 1))
+              if (e.key === 'ArrowLeft') setHover((h) => Math.max(0, (h ?? n) - 1))
+              if (e.key === 'Escape') setHover(null)
+            }}
+            onBlur={() => setHover(null)}
+          >
+            {ticks.map((t) => (
+              <g key={t}>
+                <line x1={pad.left} x2={pad.left + plotW} y1={y(t)} y2={y(t)} stroke="var(--line)" />
+                <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" className="axis-text">
+                  {formatMoney(t, currency)}
+                </text>
+              </g>
+            ))}
+            {labelled.map((i) => (
+              <text key={data[i].date} x={x(i)} y={H - 6} textAnchor={n > 1 && i === n - 1 ? 'end' : n > 1 && i === 0 ? 'start' : 'middle'} className="axis-text">
+                {shortDate(data[i].date)}
+              </text>
+            ))}
+            {summary.total_budget > 0 && (
+              <g>
+                <line
+                  x1={pad.left}
+                  x2={pad.left + plotW}
+                  y1={y(summary.total_budget)}
+                  y2={y(summary.total_budget)}
+                  stroke="var(--line-strong)"
+                  strokeDasharray="4 4"
+                />
+                <text x={pad.left + plotW - 4} y={y(summary.total_budget) + 14} textAnchor="end" className="axis-text budget-label">
+                  Budget
+                </text>
+              </g>
+            )}
+            <path d={area} fill="var(--ink)" fillOpacity={0.06} />
+            <path d={line} fill="none" stroke="var(--ink)" strokeWidth={2} />
+            {point && (
+              <g>
+                <line x1={x(hover!)} x2={x(hover!)} y1={pad.top} y2={pad.top + plotH} stroke="var(--line-strong)" />
+                <circle cx={x(hover!)} cy={y(point.cumulative)} r={4} fill="var(--ink)" />
+              </g>
+            )}
+          </svg>
+        )}
+        {point && (
+          <div
+            className="chart-tip"
+            role="status"
+            style={{ left: Math.min(Math.max(x(hover!), 70), Math.max(boxWidth - 70, 70)) }}
+          >
+            <span className="chart-tip-date">{formatDate(point.date)}</span>
+            <span>Spent so far: {formatMoney(point.cumulative, currency)}</span>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

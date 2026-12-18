@@ -1051,7 +1051,53 @@ select:focus {
 }
 
 .chart-box {
-  min-width: 0; /* lets ResponsiveContainer shrink inside the grid */
+  min-width: 0; /* lets the chart shrink inside the grid */
+}
+
+.spend-chart {
+  position: relative;
+  height: 240px;
+}
+
+.spend-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.spend-chart svg:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.axis-text {
+  font-size: 12px;
+  fill: var(--faint);
+}
+
+.budget-label {
+  fill: var(--muted);
+}
+
+.chart-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+}
+
+.chart-tip-date {
+  color: var(--muted);
 }
 
 .list {

@@ -50,7 +50,7 @@ Code: `backend/app/geo/google.py`, `frontend/src/components/PlaceSearchInput.tsx
 
 - Picking a **destination** on the trip form sets the trip's time zone ("Time zone set to Tokyo time from Tokyo, Japan.").
 - Picking a **stop's place** sets the stop's zone *if it differs from the trip's*: JFK Terminal 4 on a Tokyo trip becomes New York time, so "3 hours before the flight" reminders count back from the right moment.
-- `GET /api/places/timezone?lat&lng` uses Google's Time Zone API when the server key is set, and the offline `timezonefinder` package otherwise, or when Google refuses (it logs a warning saying why). The result is an IANA name either way, which is what the reminder system already speaks.
+- `GET /api/places/timezone?lat&lng` uses Google's Time Zone API when the server key is set, and the offline `tzfpy` package otherwise, or when Google refuses (it logs a warning saying why). The result is an IANA name either way, which is what the reminder system already speaks.
 
 Code: `backend/app/geo/timezones.py`.
 
