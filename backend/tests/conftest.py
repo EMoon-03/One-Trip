@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
-from app.database import get_session
+from app.database import engine_options, get_session
 from app.main import app
 
 from .helpers import signup
@@ -36,7 +36,7 @@ def engine():
     # SQLite doesn't enforce foreign keys or column lengths, MySQL does.
     url = os.getenv("TEST_DATABASE_URL")
     if url:
-        engine = create_engine(url)
+        engine = create_engine(url, **engine_options(url))
         SQLModel.metadata.drop_all(engine)
         SQLModel.metadata.create_all(engine)
         yield engine

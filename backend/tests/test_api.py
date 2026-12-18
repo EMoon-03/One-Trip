@@ -396,3 +396,75 @@ def test_deleting_trip_removes_children(client, auth):
     assert client.get(f"/api/trips/{trip_id}", headers=auth).status_code == 404
     assert client.get(f"/api/trips/{trip_id}/expenses", headers=auth).status_code == 404
     assert client.get("/api/reminders/due", headers=auth).json() == []
+
+
+# --------------------------------------------------------------------------
+# Hardening: email case, text that's too long, server connections
+# --------------------------------------------------------------------------
+
+
+def _login(client, email: str):
+    return client.post("/api/auth/login", data={"username": email, "password": "wanderlust1"})
+
+
+def test_email_case_does_not_make_a_second_account(client):
+    signup(client, email="Eddie.Moon@Example.com")
+    resp = _login(client, "eddie.moon@example.COM")
+    assert resp.status_code == 200
+    assert resp.json()["user"]["email"] == "eddie.moon@example.com"  # stored lowercased
+    dup = client.post(
+        "/api/auth/register",
+        json={"email": "EDDIE.MOON@example.com", "display_name": "Copy", "password": "wanderlust1"},
+    )
+    assert dup.status_code == 400
+
+
+def test_accounts_saved_before_lowercasing_can_still_log_in(client, engine):
+    from sqlmodel import Session
+
+    from app.auth import hash_password
+    from app.models import User
+
+    with Session(engine) as s:
+        s.add(User(email="Old.Account@Example.com", display_name="Old", hashed_password=hash_password("wanderlust1")))
+        s.commit()
+    assert _login(client, "old.account@example.com").status_code == 200
+
+
+def test_text_past_the_column_size_is_a_422_not_a_500(client, auth):
+    trip = make_trip(client, auth)
+    stop = {"date": "2026-10-02", "title": "x" * 255}
+    assert client.post(f"/api/trips/{trip}/itinerary", json=stop, headers=auth).status_code == 201  # fits exactly
+    stop["title"] = "x" * 256
+    assert client.post(f"/api/trips/{trip}/itinerary", json=stop, headers=auth).status_code == 422
+
+    too_long_trip = {"name": "n" * 256, "destination": "d", "start_date": "2026-10-01", "end_date": "2026-10-02"}
+    assert client.post("/api/trips", json=too_long_trip, headers=auth).status_code == 422
+    bad_currency = {"name": "n", "destination": "d", "start_date": "2026-10-01", "end_date": "2026-10-02",
+                    "base_currency": "DOLLARS"}
+    assert client.post("/api/trips", json=bad_currency, headers=auth).status_code == 422
+    expense = {"description": "e" * 256, "amount": 5, "spend_date": "2026-10-02"}
+    assert client.post(f"/api/trips/{trip}/expenses", json=expense, headers=auth).status_code == 422
+    resp = client.patch(f"/api/trips/{trip}", json={"destination": "d" * 256}, headers=auth)
+    assert resp.status_code == 422
+
+
+def test_a_long_saved_place_id_fits_on_a_stop(client, auth):
+    """Saved places allow 300-character place ids; a stop made from one must too."""
+    trip = make_trip(client, auth)
+    place = client.post(
+        "/api/saved-places",
+        json={"name": "Long id", "place_id": "p" * 300, "lat": 35.0, "lng": 139.0},
+        headers=auth,
+    ).json()
+    resp = client.post(
+        f"/api/saved-places/{place['id']}/add-to-trip", json={"trip_id": trip, "date": "2026-10-02"}, headers=auth
+    )
+    assert resp.status_code == 201 and resp.json()["place_id"] == "p" * 300
+
+
+def test_server_connections_are_checked_before_use():
+    from app.database import engine_options
+
+    assert engine_options("mysql+pymysql://u:p@db/onetrip") == {"pool_pre_ping": True, "pool_recycle": 3600}
+    assert engine_options("sqlite:///./onetrip.db") == {"connect_args": {"check_same_thread": False}}

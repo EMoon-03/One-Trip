@@ -17,11 +17,24 @@ load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./onetrip.db")
 
-# SQLite needs this flag because FastAPI may touch the connection from
-# different threads; other engines ignore connect_args entirely.
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
-engine = create_engine(DATABASE_URL, echo=False, connect_args=connect_args)
+def engine_options(url: str) -> dict:
+    """Connection settings for each kind of database.
+
+    SQLite: FastAPI may touch a connection from several threads, so the
+    same-thread check is off.
+    A server (MySQL): it closes connections that sit idle past wait_timeout
+    (8 hours by default), and the long-running worker would then fail its
+    first query after a quiet night with "server has gone away".
+    pool_pre_ping tests a connection before handing it out; pool_recycle
+    retires connections well before the server would.
+    """
+    if url.startswith("sqlite"):
+        return {"connect_args": {"check_same_thread": False}}
+    return {"pool_pre_ping": True, "pool_recycle": 3600}
+
+
+engine = create_engine(DATABASE_URL, echo=False, **engine_options(DATABASE_URL))
 
 
 def init_db() -> None:

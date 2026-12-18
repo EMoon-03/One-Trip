@@ -7,7 +7,7 @@ return the same TokenResponse, so the frontend has one code path.
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from ..auth import create_access_token, get_current_user, hash_password, verify_password
 from ..database import get_session
@@ -25,7 +25,7 @@ def _token_response(user: User) -> TokenResponse:
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
 def register(payload: UserCreate, session: Session = Depends(get_session)):
-    exists = session.exec(select(User).where(User.email == payload.email)).first()
+    exists = session.exec(select(User).where(func.lower(User.email) == payload.email)).first()
     if exists:
         raise HTTPException(status_code=400, detail="Email already registered")
 
@@ -45,7 +45,9 @@ def login(
     form: OAuth2PasswordRequestForm = Depends(),
     session: Session = Depends(get_session),
 ):
-    user = session.exec(select(User).where(User.email == form.username)).first()
+    # Emails are stored lowercased; lower() also finds accounts made before that.
+    email = form.username.strip().lower()
+    user = session.exec(select(User).where(func.lower(User.email) == email)).first()
     # One error for both cases — don't reveal whether the email exists.
     if not user or not verify_password(form.password, user.hashed_password):
         raise HTTPException(

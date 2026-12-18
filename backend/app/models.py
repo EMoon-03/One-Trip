@@ -88,7 +88,7 @@ class DeliveryStatus(str, Enum):
 
 class UserBase(SQLModel):
     email: EmailStr = Field(unique=True, index=True)
-    display_name: str
+    display_name: str = Field(max_length=255)
 
 
 class User(UserBase, table=True):
@@ -106,6 +106,13 @@ class UserCreate(UserBase):
     # bcrypt ignores bytes past 72, so cap the length instead of pretending.
     password: str = Field(min_length=8, max_length=72)
 
+    @field_validator("email")
+    @classmethod
+    def _lowercase_email(cls, value: str) -> str:
+        # One account per address however it's typed. (Strictly, the part before
+        # the @ may be case-sensitive, but no mainstream provider treats it so.)
+        return value.strip().lower()
+
 
 class UserRead(UserBase):
     id: int
@@ -113,7 +120,7 @@ class UserRead(UserBase):
 
 
 class UserUpdate(SQLModel):
-    display_name: str | None = None
+    display_name: str | None = Field(default=None, max_length=255)
     email_notifications: bool | None = None
 
 
@@ -129,8 +136,8 @@ class TokenResponse(SQLModel):
 
 
 class TripBase(SQLModel):
-    name: str
-    destination: str
+    name: str = Field(max_length=255)
+    destination: str = Field(max_length=255)
     start_date: date_type
     end_date: date_type
     base_currency: str = "USD"
@@ -138,7 +145,7 @@ class TripBase(SQLModel):
     notes: str | None = Field(default=None, max_length=5000, sa_type=Text)
     # The destination's IANA zone. Stop times and reminders are read in it
     # unless they name their own zone.
-    timezone: str = "UTC"
+    timezone: str = Field(default="UTC", max_length=64)
 
     _zone = field_validator("timezone")(_check_zone)
 
@@ -162,7 +169,7 @@ class Trip(TripBase, table=True):
 
 
 class TripCreate(TripBase):
-    pass
+    base_currency: str = Field(default="USD", min_length=3, max_length=3)
 
 
 class TripRead(TripBase):
@@ -170,14 +177,14 @@ class TripRead(TripBase):
 
 
 class TripUpdate(SQLModel):
-    name: str | None = None
-    destination: str | None = None
+    name: str | None = Field(default=None, max_length=255)
+    destination: str | None = Field(default=None, max_length=255)
     start_date: date_type | None = None
     end_date: date_type | None = None
-    base_currency: str | None = None
+    base_currency: str | None = Field(default=None, min_length=3, max_length=3)
     total_budget: float | None = None
     notes: str | None = None
-    timezone: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)
 
     _zone = field_validator("timezone")(_check_zone)
 
@@ -191,17 +198,17 @@ class ItineraryItemBase(SQLModel):
     date: date_type
     start_time: time | None = None
     end_time: time | None = None
-    title: str
+    title: str = Field(max_length=255)
     category: ItineraryCategory = ItineraryCategory.activity
-    location_name: str | None = None
+    location_name: str | None = Field(default=None, max_length=300)
     # Filled by the location search (Google Places or OSM/Nominatim):
-    place_id: str | None = None
+    place_id: str | None = Field(default=None, max_length=300)  # same as saved places
     lat: float | None = Field(default=None, sa_type=Double)
     lng: float | None = Field(default=None, sa_type=Double)
     notes: str | None = Field(default=None, max_length=5000, sa_type=Text)
     # None = the trip's zone. A flight out of JFK sets America/New_York so
     # "10:30" means 10:30 in New York, not in Tokyo.
-    timezone: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)
 
     _zone = field_validator("timezone")(_check_zone)
 
@@ -236,14 +243,14 @@ class ItineraryItemUpdate(SQLModel):
     date: date_type | None = None
     start_time: time | None = None
     end_time: time | None = None
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=255)
     category: ItineraryCategory | None = None
-    location_name: str | None = None
-    place_id: str | None = None
+    location_name: str | None = Field(default=None, max_length=300)
+    place_id: str | None = Field(default=None, max_length=300)
     lat: float | None = Field(default=None, sa_type=Double)
     lng: float | None = Field(default=None, sa_type=Double)
     notes: str | None = Field(default=None, max_length=5000, sa_type=Text)
-    timezone: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)
 
     _zone = field_validator("timezone")(_check_zone)
 
@@ -254,7 +261,7 @@ class ItineraryItemUpdate(SQLModel):
 
 
 class ExpenseBase(SQLModel):
-    description: str
+    description: str = Field(max_length=255)
     amount: float = Field(sa_type=Double)
     category: ExpenseCategory = ExpenseCategory.other
     spend_date: date_type
@@ -272,7 +279,7 @@ class Expense(ExpenseBase, table=True):
 
 class ExpenseCreate(ExpenseBase):
     activity_id: int | None = None
-    currency: str | None = None  # None -> falls back to trip.base_currency
+    currency: str | None = Field(default=None, min_length=3, max_length=3)  # None -> the trip's
 
 
 class ExpenseRead(ExpenseBase):
@@ -283,13 +290,13 @@ class ExpenseRead(ExpenseBase):
 
 
 class ExpenseUpdate(SQLModel):
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=255)
     amount: float | None = None
     category: ExpenseCategory | None = None
     spend_date: date_type | None = None
     is_planned: bool | None = None
     activity_id: int | None = None
-    currency: str | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
 
 
 # ---------------------------------------------------------------------------
@@ -318,7 +325,7 @@ class Reminder(ReminderBase, table=True):
 
     # naive wall clock in the effective zone — a plain DateTime on purpose
     local_time: datetime = Field(sa_type=DateTime(timezone=False))
-    timezone: str | None = None               # None = follow the trip's zone
+    timezone: str | None = Field(default=None, max_length=64)  # None = follow the trip's zone
     offset_minutes: int | None = None         # set = relative to the stop's start
     remind_at: datetime = Field(sa_type=UTCDateTime, index=True)  # derived, UTC
 
@@ -338,7 +345,7 @@ class ReminderCreate(ReminderBase):
     # Absolute: send remind_at. A naive value ("2026-11-09T10:30") is read in
     # `timezone` (or the trip's zone); an aware value is converted.
     remind_at: datetime | None = None
-    timezone: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)
     # Relative: send offset_minutes + activity_id instead of remind_at.
     offset_minutes: int | None = Field(default=None, ge=0, le=MAX_OFFSET_MINUTES)
     activity_id: int | None = None
@@ -360,7 +367,7 @@ class ReminderUpdate(SQLModel):
     status: ReminderStatus | None = None
     activity_id: int | None = None
     remind_at: datetime | None = None
-    timezone: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)
     offset_minutes: int | None = Field(default=None, ge=0, le=MAX_OFFSET_MINUTES)
 
     _zone = field_validator("timezone")(_check_zone)
