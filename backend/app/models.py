@@ -27,7 +27,7 @@ from datetime import datetime, time
 from enum import Enum
 
 from pydantic import EmailStr, field_validator, model_validator
-from sqlalchemy import JSON, Column, DateTime, String, UniqueConstraint
+from sqlalchemy import JSON, Column, DateTime, Double, String, Text, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 from .timeutil import UTCDateTime, is_valid_zone, utcnow
@@ -134,8 +134,8 @@ class TripBase(SQLModel):
     start_date: date_type
     end_date: date_type
     base_currency: str = "USD"
-    total_budget: float = 0.0
-    notes: str | None = None
+    total_budget: float = Field(default=0.0, sa_type=Double)
+    notes: str | None = Field(default=None, max_length=5000, sa_type=Text)
     # The destination's IANA zone. Stop times and reminders are read in it
     # unless they name their own zone.
     timezone: str = "UTC"
@@ -196,9 +196,9 @@ class ItineraryItemBase(SQLModel):
     location_name: str | None = None
     # Filled by the location search (Google Places or OSM/Nominatim):
     place_id: str | None = None
-    lat: float | None = None
-    lng: float | None = None
-    notes: str | None = None
+    lat: float | None = Field(default=None, sa_type=Double)
+    lng: float | None = Field(default=None, sa_type=Double)
+    notes: str | None = Field(default=None, max_length=5000, sa_type=Text)
     # None = the trip's zone. A flight out of JFK sets America/New_York so
     # "10:30" means 10:30 in New York, not in Tokyo.
     timezone: str | None = None
@@ -240,9 +240,9 @@ class ItineraryItemUpdate(SQLModel):
     category: ItineraryCategory | None = None
     location_name: str | None = None
     place_id: str | None = None
-    lat: float | None = None
-    lng: float | None = None
-    notes: str | None = None
+    lat: float | None = Field(default=None, sa_type=Double)
+    lng: float | None = Field(default=None, sa_type=Double)
+    notes: str | None = Field(default=None, max_length=5000, sa_type=Text)
     timezone: str | None = None
 
     _zone = field_validator("timezone")(_check_zone)
@@ -255,7 +255,7 @@ class ItineraryItemUpdate(SQLModel):
 
 class ExpenseBase(SQLModel):
     description: str
-    amount: float
+    amount: float = Field(sa_type=Double)
     category: ExpenseCategory = ExpenseCategory.other
     spend_date: date_type
     is_planned: bool = False  # True = budgeted/estimated, False = actually spent
@@ -529,8 +529,8 @@ class SavedPlaceBase(SQLModel):
     notes: str | None = Field(default=None, max_length=1000)
     address: str | None = Field(default=None, max_length=300)
     place_id: str | None = Field(default=None, max_length=300)
-    lat: float | None = Field(default=None, ge=-90, le=90)
-    lng: float | None = Field(default=None, ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=-90, le=90, sa_type=Double)
+    lng: float | None = Field(default=None, ge=-180, le=180, sa_type=Double)
 
 
 class SavedPlace(SavedPlaceBase, table=True):
