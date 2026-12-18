@@ -646,3 +646,30 @@ def test_real_webpush_request_decrypts_and_is_signed(client, auth, engine):
     # The browser can decrypt it; nobody in between can.
     plain = http_ece.decrypt(received["body"], private_key=browser_key, auth_secret=auth_secret, version="aes128gcm")
     assert _json.loads(plain) == {"title": "Leave for JFK", "body": "7:30 AM", "url": "/trips/1", "tag": "reminder-1"}
+
+
+def test_listing_reminders_takes_the_same_few_queries_at_any_size(client, auth, engine):
+    """Deliveries and linked stops are loaded in batches, not one query per reminder."""
+    from sqlalchemy import event
+
+    trip = make_trip(client, auth)
+    stop = client.post(f"/api/trips/{trip}/itinerary", headers=auth,
+                       json={"date": "2026-10-02", "start_time": "10:00", "title": "Flight"}).json()
+
+    def queries_for(n: int) -> int:
+        for i in range(n):
+            client.post(f"/api/trips/{trip}/reminders", headers=auth,
+                        json={"message": f"r{i}", "offset_minutes": 60 + i, "activity_id": stop["id"]})
+        seen = []
+        listener = lambda *args, **kwargs: seen.append(1)  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            resp = client.get(f"/api/trips/{trip}/reminders", headers=auth)
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        assert resp.status_code == 200
+        return len(seen)
+
+    few = queries_for(3)
+    many = queries_for(40)
+    assert many == few <= 6

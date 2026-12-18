@@ -9,6 +9,7 @@ channel that works with zero configuration.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from ..auth import get_current_user
@@ -51,8 +52,15 @@ def get_owned_reminder(reminder_id: int, user: User, session: Session) -> Remind
     return reminder
 
 
-def to_read(reminder: Reminder, trip: Trip, session: Session) -> ReminderRead:
-    stop = session.get(ItineraryItem, reminder.activity_id) if reminder.activity_id else None
+def to_read(
+    reminder: Reminder, trip: Trip, session: Session, stops: dict[int, ItineraryItem] | None = None
+) -> ReminderRead:
+    if not reminder.activity_id:
+        stop = None
+    elif stops is not None:
+        stop = stops.get(reminder.activity_id)
+    else:
+        stop = session.get(ItineraryItem, reminder.activity_id)
     return ReminderRead(
         id=reminder.id,  # type: ignore[arg-type]
         trip_id=reminder.trip_id,
@@ -109,10 +117,22 @@ def list_reminders(
     session: Session = Depends(get_session),
 ):
     trip = get_owned_trip(trip_id, user, session)
+    # One query for the reminders, one for all their deliveries (selectinload),
+    # one for the stops they count back from: 3-4 queries at any size, instead
+    # of one more per reminder for its deliveries and one per linked stop.
     reminders = session.exec(
-        select(Reminder).where(Reminder.trip_id == trip_id).order_by(Reminder.remind_at)
+        select(Reminder)
+        .where(Reminder.trip_id == trip_id)
+        .options(selectinload(Reminder.deliveries))  # type: ignore[arg-type]
+        .order_by(Reminder.remind_at)
     ).all()
-    return [to_read(r, trip, session) for r in reminders]
+    stop_ids = {r.activity_id for r in reminders if r.activity_id}
+    stops = (
+        {s.id: s for s in session.exec(select(ItineraryItem).where(ItineraryItem.id.in_(stop_ids)))}  # type: ignore[union-attr]
+        if stop_ids
+        else {}
+    )
+    return [to_read(r, trip, session, stops) for r in reminders]
 
 
 @router.post("/trips/{trip_id}/reminders", response_model=ReminderRead, status_code=201)
